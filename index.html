@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulation de la Mitose</title>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            margin: 0;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        
+        .title {
+            font-size: 2.5rem;
+            margin-bottom: 30px;
+            color: #7c3aed;
+        }
+        
+        .simulation-container {
+            background: #16213e;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        
+        .cell-container {
+            width: 400px;
+            height: 400px;
+            margin: 0 auto 30px;
+            position: relative;
+            background: radial-gradient(circle, #2a3a5c 0%, #1e2d4a 100%);
+            border-radius: 50%;
+            border: 3px solid #4ade80;
+            overflow: hidden;
+        }
+        
+        .chromosome {
+            position: absolute;
+            width: 8px;
+            height: 30px;
+            background: #ef4444;
+            border-radius: 4px;
+            transition: all 0.8s ease-in-out;
+        }
+        
+        .chromosome::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px;
+            height: 4px;
+            background: #fbbf24;
+            border-radius: 2px;
+        }
+        
+        .spindle-fiber {
+            position: absolute;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #8b5cf6, transparent);
+            transform-origin: center;
+            transition: all 0.8s ease-in-out;
+        }
+        
+        .centrosome {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: #f59e0b;
+            border-radius: 50%;
+            transition: all 0.8s ease-in-out;
+        }
+        
+        .nuclear-envelope {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            border: 2px dashed #06b6d4;
+            border-radius: 50%;
+            transition: all 0.8s ease-in-out;
+        }
+        
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+        
+        .btn:hover {
+            background: #6d28d9;
+            transform: translateY(-2px);
+        }
+        
+        .btn.active {
+            background: #4ade80;
+        }
+        
+        .phase-info {
+            background: #0f172a;
+            border-radius: 10px;
+            padding: 25px;
+            margin-top: 20px;
+            border-left: 4px solid #7c3aed;
+        }
+        
+        .phase-title {
+            font-size: 1.5rem;
+            color: #7c3aed;
+            margin-bottom: 15px;
+        }
+        
+        .phase-description {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            text-align: left;
+        }
+        
+        .auto-controls {
+            margin-top: 20px;
+        }
+        
+        .speed-control {
+            margin: 0 20px;
+        }
+        
+        .speed-control input {
+            width: 100px;
+            margin: 0 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">🧬 Simulation Interactive de la Mitose</h1>
+        
+        <div class="simulation-container">
+            <div class="cell-container" id="cellContainer">
+                <!-- Enveloppe nucléaire -->
+                <div class="nuclear-envelope" id="nuclearEnvelope"></div>
+                
+                <!-- Centrosomes -->
+                <div class="centrosome" id="centrosome1"></div>
+                <div class="centrosome" id="centrosome2"></div>
+                
+                <!-- Fuseaux mitotiques -->
+                <div id="spindleFibers"></div>
+                
+                <!-- Chromosomes -->
+                <div id="chromosomes"></div>
+            </div>
+            
+            <div class="controls">
+                <button class="btn active" onclick="setPhase('interphase')">Interphase</button>
+                <button class="btn" onclick="setPhase('prophase')">Prophase</button>
+                <button class="btn" onclick="setPhase('metaphase')">Métaphase</button>
+                <button class="btn" onclick="setPhase('anaphase')">Anaphase</button>
+                <button class="btn" onclick="setPhase('telophase')">Télophase</button>
+            </div>
+            
+            <div class="auto-controls">
+                <button class="btn" id="autoBtn" onclick="toggleAuto()">▶️ Mode Automatique</button>
+                <span class="speed-control">
+                    Vitesse: 
+                    <input type="range" id="speedSlider" min="1" max="10" value="5" onchange="updateSpeed()">
+                    <span id="speedValue">5</span>s
+                </span>
+            </div>
+        </div>
+        
+        <div class="phase-info">
+            <div class="phase-title" id="phaseTitle">Interphase</div>
+            <div class="phase-description" id="phaseDescription">
+                La cellule grandit et duplique son ADN. Les chromosomes ne sont pas visibles individuellement car la chromatine est décondensée. Le centrosome se duplique pour préparer la division.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentPhase = 'interphase';
+        let isAutoMode = false;
+        let autoInterval = null;
+        let speed = 5000; // 5 secondes par défaut
+        
+        const phases = ['interphase', 'prophase', 'metaphase', 'anaphase', 'telophase'];
+        let currentPhaseIndex = 0;
+        
+        const phaseData = {
+            interphase: {
+                title: "Interphase",
+                description: "La cellule grandit et duplique son ADN. Les chromosomes ne sont pas visibles individuellement car la chromatine est décondensée. Le centrosome se duplique pour préparer la division."
+            },
+            prophase: {
+                title: "Prophase",
+                description: "Les chromosomes se condensent et deviennent visibles. L'enveloppe nucléaire commence à se désintégrer. Les centrosomes migrent vers les pôles opposés et le fuseau mitotique commence à se former."
+            },
+            metaphase: {
+                title: "Métaphase",
+                description: "Les chromosomes s'alignent au centre de la cellule (plaque équatoriale). Chaque chromosome est attaché aux fibres du fuseau mitotique par ses kinétochores."
+            },
+            anaphase: {
+                title: "Anaphase",
+                description: "Les chromatides sœurs se séparent et migrent vers les pôles opposés de la cellule, tirées par les fibres du fuseau mitotique qui se raccourcissent."
+            },
+            telophase: {
+                title: "Télophase",
+                description: "Les chromosomes se décondensent à chaque pôle. L'enveloppe nucléaire se reforme autour de chaque groupe de chromosomes. La cytokinèse commence, divisant le cytoplasme."
+            }
+        };
+        
+        function initializeCell() {
+            createChromosomes();
+            setPhase('interphase');
+        }
+        
+        function createChromosomes() {
+            const chromosomesContainer = document.getElementById('chromosomes');
+            chromosomesContainer.innerHTML = '';
+            
+            // Créer 8 chromosomes (4 paires)
+            for (let i = 0; i < 8; i++) {
+                const chromosome = document.createElement('div');
+                chromosome.className = 'chromosome';
+                chromosome.id = `chromosome${i}`;
+                chromosomesContainer.appendChild(chromosome);
+            }
+        }
+        
+        function createSpindleFibers() {
+            const spindleContainer = document.getElementById('spindleFibers');
+            spindleContainer.innerHTML = '';
+            
+            for (let i = 0; i < 12; i++) {
+                const fiber = document.createElement('div');
+                fiber.className = 'spindle-fiber';
+                fiber.id = `fiber${i}`;
+                spindleContainer.appendChild(fiber);
+            }
+        }
+        
+        function setPhase(phase) {
+            currentPhase = phase;
+            updatePhaseInfo(phase);
+            updateActiveButton(phase);
+            animateToPhase(phase);
+        }
+        
+        function updatePhaseInfo(phase) {
+            document.getElementById('phaseTitle').textContent = phaseData[phase].title;
+            document.getElementById('phaseDescription').textContent = phaseData[phase].description;
+        }
+        
+        function updateActiveButton(phase) {
+            document.querySelectorAll('.btn').forEach(btn => btn.classList.remove('active'));
+            event?.target?.classList.add('active') || 
+            document.querySelector(`[onclick="setPhase('${phase}')"]`)?.classList.add('active');
+        }
+        
+        function animateToPhase(phase) {
+            const nuclearEnvelope = document.getElementById('nuclearEnvelope');
+            const centrosome1 = document.getElementById('centrosome1');
+            const centrosome2 = document.getElementById('centrosome2');
+            
+            switch(phase) {
+                case 'interphase':
+                    animateInterphase();
+                    break;
+                case 'prophase':
+                    animateProphase();
+                    break;
+                case 'metaphase':
+                    animateMetaphase();
+                    break;
+                case 'anaphase':
+                    animateAnaphase();
+                    break;
+                case 'telophase':
+                    animateTelophase();
+                    break;
+            }
+        }
+        
+        function animateInterphase() {
+            const nuclearEnvelope = document.getElementById('nuclearEnvelope');
+            const centrosome1 = document.getElementById('centrosome1');
+            const centrosome2 = document.getElementById('centrosome2');
+            
+            // Enveloppe nucléaire visible
+            nuclearEnvelope.style.width = '300px';
+            nuclearEnvelope.style.height = '300px';
+            nuclearEnvelope.style.opacity = '1';
+            
+            // Centrosomes près du noyau
+            centrosome1.style.left = '180px';
+            centrosome1.style.top = '180px';
+            centrosome2.style.left = '208px';
+            centrosome2.style.top = '208px';
+            
+            // Chromosomes dispersés (chromatine)
+            for (let i = 0; i < 8; i++) {
+                const chr = document.getElementById(`chromosome${i}`);
+                const angle = (i * 45) * Math.PI / 180;
+                const radius = 80 + Math.random() * 40;
+                chr.style.left = (200 + Math.cos(angle) * radius) + 'px';
+                chr.style.top = (200 + Math.sin(angle) * radius) + 'px';
+                chr.style.opacity = '0.3';
+                chr.style.transform = 'rotate(' + (Math.random() * 360) + 'deg)';
+            }
+            
+            // Pas de fuseaux visibles
+            document.getElementById('spindleFibers').innerHTML = '';
+        }
+        
+        function animateProphase() {
+            const nuclearEnvelope = document.getElementById('nuclearEnvelope');
+            const centrosome1 = document.getElementById('centrosome1');
+            const centrosome2 = document.getElementById('centrosome2');
+            
+            // Enveloppe nucléaire commence à disparaître
+            nuclearEnvelope.style.opacity = '0.5';
+            
+            // Centrosomes migrent
+            centrosome1.style.left = '100px';
+            centrosome1.style.top = '100px';
+            centrosome2.style.left = '288px';
+            centrosome2.style.top = '288px';
+            
+            // Chromosomes se condensent
+            for (let i = 0; i < 8; i++) {
+                const chr = document.getElementById(`chromosome${i}`);
+                const angle = (i * 45) * Math.PI / 180;
+                const radius = 60;
+                chr.style.left = (200 + Math.cos(angle) * radius) + 'px';
+                chr.style.top = (200 + Math.sin(angle) * radius) + 'px';
+                chr.style.opacity = '1';
+                chr.style.transform = 'rotate(0deg)';
+            }
+            
+            // Début des fuseaux
+            createSpindleFibers();
+            for (let i = 0; i < 6; i++) {
+                const fiber = document.getElementById(`fiber${i}`);
+                fiber.style.left = '106px';
+                fiber.style.top = (106 + i * 30) + 'px';
+                fiber.style.width = '188px';
+                fiber.style.transform = 'rotate(' + (i * 30 - 15) + 'deg)';
+                fiber.style.opacity = '0.6';
+            }
+        }
+        
+        function animateMetaphase() {
+            const nuclearEnvelope = document.getElementById('nuclearEnvelope');
+            
+            // Enveloppe nucléaire disparue
+            nuclearEnvelope.style.opacity = '0';
+            
+            // Chromosomes alignés au centre
+            for (let i = 0; i < 8; i++) {
+                const chr = document.getElementById(`chromosome${i}`);
+                chr.style.left = (185 + (i - 3.5) * 15) + 'px<script>
+(function() {
+  window.open = function(url) {
+    if (url && (/^https?:///i.test(url) || url.startsWith('//')))
+      window.parent.postMessage({ type: 'artifact-open-url', url: url }, '*');
+    return null;
+  };
+  document.addEventListener('click', function(e) {
+    var link = e.target.closest ? e.target.closest('a') : null;
+    if (!link) return;
+    var href = link.getAttribute('href');
+    if (!href || href === '#' || href.startsWith('javascript:')) return;
+    if (href.startsWith('#')) {
+      e.preventDefault();
+      try { var t = document.querySelector(href); if (t) t.scrollIntoView({ behavior: 'smooth' }); } catch(err) {}
+      return;
+    }
+    if (href.startsWith('http') || href.startsWith('//')) {
+      e.preventDefault();
+      window.parent.postMessage({ type: 'artifact-open-url', url: href }, '*');
+      return;
+    }
+    e.preventDefault();
+  }, true);
+})();
+</script>
